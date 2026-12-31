@@ -37,6 +37,7 @@ class BrahmiIme : InputMethodService() {
     private lateinit var pop: TextView
     private lateinit var warn: TextView
     private lateinit var keys: LinearLayout
+    private lateinit var stripBar: LinearLayout
     private lateinit var sugg: HorizontalScrollView
     private lateinit var suggRow: LinearLayout
     private val book = WordBook()
@@ -87,6 +88,7 @@ class BrahmiIme : InputMethodService() {
             textSize = 20f; setSingleLine(true); ellipsize = android.text.TextUtils.TruncateAt.START
             gravity = Gravity.CENTER_VERTICAL; setPadding(dp(8), 0, 0, 0); typeface = brahmiFont
         }
+        stripBar = strip
         strip.addView(tag); strip.addView(prev, LinearLayout.LayoutParams(0, dp(40), 1f))
         pop = banner("#B3261E", Color.WHITE); warn = banner("#F5A623", Color.parseColor("#1D1B16"))
         keys = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(3), dp(4), dp(3), dp(4)) }
@@ -282,6 +284,7 @@ class BrahmiIme : InputMethodService() {
     private fun drawPreview() {
         if (!::tag.isInitialized) return
         tag.text = modeName()
+        stripBar.visibility = if (stripShown()) View.VISIBLE else View.GONE
         prev.text = if (password) "*".repeat(engine.buf.codePointCount(0, engine.buf.length)) else engine.preview()
         syncComposing()
         updateSuggestions()
@@ -291,12 +294,15 @@ class BrahmiIme : InputMethodService() {
     /** Mirror the waiting word into the app as composing text, so tapping the app's own Send button still sends it. */
     private fun syncComposing() {
         val ic = currentInputConnection ?: return
-        if (engine.buf.isNotEmpty() && !password && prefs.liveWord) {
+        if (engine.buf.isNotEmpty() && !password && (prefs.liveWord || !prefs.showPreview)) {
             ic.setComposingText(engine.commitText(), 1); composing = true
         } else if (composing) {
             ic.setComposingText("", 1); ic.finishComposingText(); composing = false
         }
     }
+
+    /** The preview strip is optional; password fields always keep it, because it masks what is typed. */
+    private fun stripShown() = prefs.showPreview || password
 
     private fun modeName() = if (plain) "ENG" else when (engine.mode) { "lc" -> "CUS"; else -> engine.mode.uppercase() }
 

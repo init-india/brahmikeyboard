@@ -115,6 +115,10 @@ class SettingsActivity : Activity() {
             setOnClickListener { prefs.clearStamp = System.currentTimeMillis(); text = "Learned words will be forgotten" }
         })
         col.addView(CheckBox(this).apply {
+            text = "Preview strip: show the waiting word and its conversion above the keys (when off, the converted word appears in the app while you type; password fields always keep it)"
+            isChecked = prefs.showPreview; setOnCheckedChangeListener { _, c -> prefs.showPreview = c }
+        })
+        col.addView(CheckBox(this).apply {
             text = "Show the waiting word in the app while typing (so the app's Send button never loses it)"
             isChecked = prefs.liveWord; setOnCheckedChangeListener { _, c -> prefs.liveWord = c }
         })
