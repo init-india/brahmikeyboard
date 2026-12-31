@@ -140,6 +140,13 @@ class BrahmiEngine(private val t: Tables) {
     }
     fun commitText(): String = conv(buf)
 
+    /** How a suggestion is shown: in the script being typed (local letters, Brahmi, English), not in the output script. */
+    fun suggestLabel(w: String): String = when {
+        mode == "lc" && lcIn != "English" -> clean(toScript(w, lcIn))
+        mode == "lc" -> w
+        else -> conv(w)
+    }
+
     /** A word written in [lang]'s own script, as the Devanagari letters the keys send (null if that script can't be shifted). */
     fun nativeToDev(w: String, lang: String): String? {
         val sc = t.scripts[lang] ?: return null

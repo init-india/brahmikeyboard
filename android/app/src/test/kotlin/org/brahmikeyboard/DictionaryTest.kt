@@ -16,6 +16,14 @@ class DictionaryTest {
         assertEquals(null, e.nativeToDev("hello", "Hindi"))
     }
 
+    @Test fun suggestionsAreShownInTheScriptBeingTyped() {
+        val e = engine("lc"); e.lcIn = "Hindi"; e.lcOut = "English"
+        assertEquals("हिंसा", e.suggestLabel("हिंसा"))
+        e.lcIn = "Bengali"; assertEquals("বাংলা", e.suggestLabel("बांला"))
+        e.lcIn = "English"; assertEquals("hello", e.suggestLabel("hello"))
+        val br = engine("br"); assertEquals(br.toBr("धम्म"), br.suggestLabel("धम्म"))
+    }
+
     @Test fun everyListHasWords() {
         for (n in listOf("en", "hi", "bn", "ta", "te", "ml", "ashokan")) assertTrue("$n is empty", words(n).size >= 100)
     }

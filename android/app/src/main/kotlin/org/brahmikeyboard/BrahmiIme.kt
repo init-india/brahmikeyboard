@@ -178,7 +178,7 @@ class BrahmiIme : InputMethodService() {
         suggRow.removeAllViews()
         for (w in list) {
             suggRow.addView(TextView(this).apply {
-                text = engine.conv(w)                                   // shows what will be typed
+                text = engine.suggestLabel(w)                            // in the script you type: local letters, Brahmi or English
                 textSize = 17f; gravity = Gravity.CENTER_VERTICAL; maxLines = 1
                 setPadding(dp(14), 0, dp(14), 0); typeface = brahmiFont; setTextColor(suggTextColor)
                 setOnClickListener { engine.setWord(w); drawPreview() }   // the word goes into the preview, then Space, Enter or Go as usual
