@@ -260,4 +260,6 @@ class BrahmiEngine(private val t: Tables) {
 
     fun backspace() { if (buf.isNotEmpty()) buf = buf.substring(0, buf.offsetByCodePoints(buf.length, -1)) }
     fun clear() { buf = "" }
+    /** Replace the waiting word (used when a suggestion is tapped). */
+    fun setWord(w: String) { buf = w }
 }

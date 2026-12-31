@@ -89,7 +89,7 @@ class BrahmiIme : InputMethodService() {
             sugg.addView(TextView(this).apply {
                 textSize = 17f; gravity = Gravity.CENTER; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
                 setPadding(dp(6), 0, dp(6), 0); typeface = brahmiFont
-                setOnClickListener { (tag as? String)?.let { w -> engine.buf = w; commit(" ") } }
+                setOnClickListener { (tag as? String)?.let { w -> engine.setWord(w); commit(" ") } }
             }, LinearLayout.LayoutParams(0, dp(38), 1f))
         }
         root.addView(strip); root.addView(sugg); root.addView(pop); root.addView(warn); root.addView(keys)
