@@ -1,6 +1,6 @@
 # Privacy policy: Brahmi Keyboard
 
-Last updated: 14 November 2026
+Last updated: 31 December 2026
 
 Brahmi Keyboard is an input method (keyboard) for Android.
 
@@ -10,7 +10,7 @@ Brahmi Keyboard is an input method (keyboard) for Android.
 
 **Password fields.** In password fields the preview shows asterisks. The text you type is passed to the app unchanged.
 
-**What is stored.** Only your settings (mode, languages, size, position and colours), kept in the app's private storage on your phone. Uninstalling the app removes them.
+**What is stored.** Your settings (mode, languages, size, position and colours), and, if word suggestions are on, a list of the words you have typed with how often (never from password fields), kept in the app's private storage on your phone. It is used only to offer suggestions and is never sent anywhere. You can turn suggestions off and tap "Forget all learned words" in the settings. Uninstalling the app removes everything.
 
 **Children.** The app collects no data from anyone, including children.
 

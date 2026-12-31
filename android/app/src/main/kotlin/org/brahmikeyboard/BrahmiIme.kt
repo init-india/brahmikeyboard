@@ -36,6 +36,10 @@ class BrahmiIme : InputMethodService() {
     private lateinit var pop: TextView
     private lateinit var warn: TextView
     private lateinit var keys: LinearLayout
+    private lateinit var sugg: LinearLayout
+    private val book = WordBook()
+    private var learned = 0
+    private var seenClear = 0L
     private var brahmiFont: Typeface? = null
     private val ui = Handler(Looper.getMainLooper())
 
@@ -53,6 +57,8 @@ class BrahmiIme : InputMethodService() {
         super.onCreate()
         prefs = Prefs(this)
         engine = BrahmiEngine(Data.tables(this))
+        try { java.io.File(filesDir, "learned.tsv").takeIf { it.exists() }?.let { book.load(it.readText()) } } catch (e: Exception) { }
+        seenClear = prefs.clearStamp
         syncFromPrefs()
     }
 
@@ -78,7 +84,15 @@ class BrahmiIme : InputMethodService() {
         strip.addView(tag); strip.addView(prev, LinearLayout.LayoutParams(0, dp(40), 1f))
         pop = banner("#B3261E", Color.WHITE); warn = banner("#F5A623", Color.parseColor("#1D1B16"))
         keys = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(3), dp(4), dp(3), dp(4)) }
-        root.addView(strip); root.addView(pop); root.addView(warn); root.addView(keys)
+        sugg = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; visibility = View.GONE }
+        repeat(3) {
+            sugg.addView(TextView(this).apply {
+                textSize = 17f; gravity = Gravity.CENTER; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+                setPadding(dp(6), 0, dp(6), 0); typeface = brahmiFont
+                setOnClickListener { (tag as? String)?.let { w -> engine.buf = w; commit(" ") } }
+            }, LinearLayout.LayoutParams(0, dp(38), 1f))
+        }
+        root.addView(strip); root.addView(sugg); root.addView(pop); root.addView(warn); root.addView(keys)
         rebuild()
         outer.requestApplyInsets()
         return outer
@@ -92,6 +106,7 @@ class BrahmiIme : InputMethodService() {
                 v == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD || v == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD)) ||
                 (cls == InputType.TYPE_CLASS_NUMBER && v == InputType.TYPE_NUMBER_VARIATION_PASSWORD)
         syncFromPrefs()   // after the password check: password fields always get plain English
+        if (prefs.clearStamp != seenClear) { seenClear = prefs.clearStamp; book.clear(); saveBook() }
         composing = false; engine.clear(); layer = "abc"; shift = 0
         if (::root.isInitialized) { rebuild() }
         if (::outer.isInitialized) outer.requestApplyInsets()
@@ -99,7 +114,7 @@ class BrahmiIme : InputMethodService() {
 
     // A word still waiting in the preview must reach the app when the keyboard closes (Back, switching fields).
     override fun onFinishInputView(finishingInput: Boolean) { commit(null); super.onFinishInputView(finishingInput) }
-    override fun onFinishInput() { commit(null); super.onFinishInput() }
+    override fun onFinishInput() { commit(null); saveBook(); super.onFinishInput() }
 
     private fun syncFromPrefs() {
         engine.mode = prefs.mode; engine.lang = prefs.lang; engine.script = prefs.script; engine.smart = prefs.smart
@@ -118,9 +133,34 @@ class BrahmiIme : InputMethodService() {
     // ---------- text output ----------
     private fun commit(extra: String?) {
         val ic = currentInputConnection
-        if (engine.buf.isNotEmpty()) { ic?.commitText(engine.commitText(), 1); engine.clear(); composing = false }
+        if (engine.buf.isNotEmpty()) {
+            if (!password && prefs.suggest) { book.learn(ctxKey(), engine.buf); if (++learned % 10 == 0) saveBook() }
+            ic?.commitText(engine.commitText(), 1); engine.clear(); composing = false
+        }
         if (extra != null) ic?.commitText(extra, 1)
         drawPreview()
+    }
+
+    /** Which list of remembered words applies: what is typed (English letters, a language's letters, Brahmi). */
+    private fun ctxKey() = if (engine.mode == "lc") "lc:" + engine.lcIn else engine.mode
+
+    private fun saveBook() {
+        try { java.io.File(filesDir, "learned.tsv").writeText(book.serialize()) } catch (e: Exception) { }
+    }
+
+    /** Fill the suggestion row with remembered words that start with the waiting word. */
+    private fun updateSuggestions() {
+        if (!::sugg.isInitialized) return
+        val on = prefs.suggest && !password
+        sugg.visibility = if (on) View.VISIBLE else View.GONE
+        if (!on) return
+        val list = if (engine.buf.isEmpty()) emptyList() else book.suggest(ctxKey(), engine.buf, 3)
+        for (i in 0 until sugg.childCount) {
+            val v = sugg.getChildAt(i) as TextView
+            val w = list.getOrNull(i)
+            v.tag = w; v.text = if (w == null) "" else engine.conv(w)   // show what will be typed
+            v.isClickable = w != null
+        }
     }
 
     /** If the app has text selected, delete it and return true. */
@@ -218,6 +258,7 @@ class BrahmiIme : InputMethodService() {
         tag.text = modeName()
         prev.text = if (password) "*".repeat(engine.buf.codePointCount(0, engine.buf.length)) else engine.preview()
         syncComposing()
+        updateSuggestions()
         prev.requestLayout(); prev.invalidate()
     }
 
@@ -412,6 +453,8 @@ class BrahmiIme : InputMethodService() {
         root.setBackgroundColor(p.bg)
         applyFrame()
         (tag.parent as View).setBackgroundColor(p.strip)
+        sugg.setBackgroundColor(p.strip)
+        for (i in 0 until sugg.childCount) (sugg.getChildAt(i) as TextView).setTextColor(p.stripTx)
         tag.background = rounded(p.ac, 4); tag.setTextColor(p.acTx); prev.setTextColor(p.stripTx)
         keys.removeAllViews()
         val pb = gridMode() && layer == "abc"

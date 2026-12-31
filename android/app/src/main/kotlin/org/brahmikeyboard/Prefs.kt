@@ -29,6 +29,10 @@ class Prefs(ctx: Context) {
     var theme: String get() = p.getString("theme", "system")!!; set(v) = p.edit().putString("theme", v).apply()
     /** Show the waiting word in the app as composing text, so the app's own Send button never loses it. */
     var liveWord: Boolean get() = p.getBoolean("liveWord", true); set(v) = p.edit().putBoolean("liveWord", v).apply()
+    /** Offer words you have typed before as suggestions (stored only on this phone). */
+    var suggest: Boolean get() = p.getBoolean("suggest", true); set(v) = p.edit().putBoolean("suggest", v).apply()
+    /** Settings sets this to the current time to ask the keyboard to forget the learned words. */
+    var clearStamp: Long get() = p.getLong("clearStamp", 0L); set(v) = p.edit().putLong("clearStamp", v).apply()
     var smart: Boolean get() = p.getBoolean("smart", false); set(v) = p.edit().putBoolean("smart", v).apply()
 }
 

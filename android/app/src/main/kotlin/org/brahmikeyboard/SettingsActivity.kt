@@ -107,6 +107,14 @@ class SettingsActivity : Activity() {
         col.addView(label("Theme"))
         col.addView(spinner(listOf("system", "light", "dark"), prefs.theme) { prefs.theme = it })
         col.addView(CheckBox(this).apply {
+            text = "Word suggestions: offer words you typed before (learned and kept only on this phone, never in password fields)"
+            isChecked = prefs.suggest; setOnCheckedChangeListener { _, c -> prefs.suggest = c }
+        })
+        col.addView(Button(this).apply {
+            text = "Forget all learned words"
+            setOnClickListener { prefs.clearStamp = System.currentTimeMillis(); text = "Learned words will be forgotten" }
+        })
+        col.addView(CheckBox(this).apply {
             text = "Show the waiting word in the app while typing (so the app's Send button never loses it)"
             isChecked = prefs.liveWord; setOnCheckedChangeListener { _, c -> prefs.liveWord = c }
         })
