@@ -164,15 +164,20 @@ class BrahmiEngine(private val t: Tables) {
         0x1100B to 0x1103E, 0x1100C to 0x1103F, 0x1100D to 0x11040, 0x1100E to 0x11041, 0x1100F to 0x11042,
         0x11010 to 0x11043, 0x11011 to 0x11044, 0x11012 to 0x11045,
     )
+    /** What a vowel sign may stand on: a consonant (Brahmi or Devanagari), a nukta, or a roman letter (English keys with the sign row). */
+    private fun carriesSign(c: Int) = c in 0x11013..0x11034 || c in 0x0915..0x0939 || c in 0x0958..0x095F || c in 0x0978..0x097F ||
+        c == 0x093C || c in 'a'.code..'z'.code || c in 'A'.code..'Z'.code
     private fun isVowelSign(c: Int) = c in 0x11038..0x11045 || c in 0x093E..0x094C || c == 0x0962 || c == 0x0963
     private fun isCons(c: Int) = c in 0x11013..0x11034
 
     /** Type one key (already upper-cased by the UI when Shift is on). Returns a pop-up or warning to show. */
     fun add(ch: String): AddResult {
-        // A letter takes only one vowel sign: refuse a second sign straight after one (Brahmi or Devanagari form), in every mode: no Indic script allows it.
-        if (ch.isNotEmpty()) {
+        // A vowel sign needs a letter in front of it, and a letter takes only one. This holds in every mode:
+        // no Indic script writes a sign on its own, after a joiner, after a vowel letter or after another sign.
+        if (ch.isNotEmpty() && isVowelSign(ch.codePointAt(0))) {
             val l = lastCp(buf)
-            if (l != null && isVowelSign(ch.codePointAt(0)) && isVowelSign(l)) return AddResult(pop = "A letter takes only one vowel sign.")
+            if (l != null && isVowelSign(l)) return AddResult(pop = "A letter takes only one vowel sign.")
+            if (l == null || !carriesSign(l)) return AddResult(pop = "A vowel sign must follow a consonant.")
         }
         if (mode == "lc") { buf += ch; return AddResult() }
         if (mode == "pb" && smart) {

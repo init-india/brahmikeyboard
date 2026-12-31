@@ -134,6 +134,20 @@ class NumberLimitTest {
         for (sign in listOf("ि", "ु", "ू", "े", "ै", "ो", "ौ")) assertEquals("A letter takes only one vowel sign.", e.add(sign).pop)
         assertEquals("सी", e.buf)
     }
+    @Test fun vowelSignNeedsAConsonant() {
+        val msg = "A vowel sign must follow a consonant."
+        val pb = engine("pb"); pb.clear()
+        assertEquals(msg, pb.add(cp(0x1103B)).pop)                      // sign at the start of a word
+        assertEquals(null, pb.add(cp(0x11013)).pop); assertEquals(null, pb.add(cp(0x11046)).pop)   // ka, joiner
+        assertEquals(msg, pb.add(cp(0x1103B)).pop)                      // sign after the joiner
+        assertEquals(cp(0x11013, 0x11046), pb.buf)
+        val v = engine("pb"); v.clear(); assertEquals(null, v.add(cp(0x11005)).pop)               // vowel letter a
+        assertEquals(msg, v.add(cp(0x1103B)).pop)
+        val br = engine("br"); br.clear()
+        assertEquals(msg, br.add("ा").pop); assertEquals(null, br.add("क").pop); assertEquals(null, br.add("ा").pop)
+        val lc = engine("lc"); lc.lcOut = "Hindi"; lc.clear()
+        assertEquals(msg, lc.add("ा").pop); assertEquals(null, lc.add("d").pop); assertEquals(null, lc.add("ा").pop)  // roman letter + sign row
+    }
     @Test fun customModeTakesOnlyOneVowelSignToo() {
         // दािीुूेै: no Indic script allows this, so Custom mode refuses it as well
         val e = engine("lc"); e.lcIn = "Hindi"; e.lcOut = "Tamil"; e.clear()
