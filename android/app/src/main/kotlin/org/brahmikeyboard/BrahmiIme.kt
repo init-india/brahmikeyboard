@@ -19,6 +19,7 @@ import android.view.View
 import android.view.WindowInsets
 import android.os.Build
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.view.inputmethod.EditorInfo
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -36,9 +37,11 @@ class BrahmiIme : InputMethodService() {
     private lateinit var pop: TextView
     private lateinit var warn: TextView
     private lateinit var keys: LinearLayout
-    private lateinit var sugg: LinearLayout
+    private lateinit var sugg: HorizontalScrollView
+    private lateinit var suggRow: LinearLayout
     private val book = WordBook()
     private var learned = 0
+    private var suggTextColor = Color.WHITE
     private var seenClear = 0L
     private var brahmiFont: Typeface? = null
     private val ui = Handler(Looper.getMainLooper())
@@ -49,6 +52,9 @@ class BrahmiIme : InputMethodService() {
     private var password = false
     /** True while the waiting word is also shown in the app as composing text (so Send never loses it). */
     private var composing = false
+    /** Number, phone and date fields (OTP codes): a number pad with plain digits, typed straight into the field. */
+    private var numeric = false
+    private fun locked() = password || numeric
     /** Quick English: held Mode key switches to English in, English out, and back again. */
     private var plain = false
 
@@ -84,13 +90,9 @@ class BrahmiIme : InputMethodService() {
         strip.addView(tag); strip.addView(prev, LinearLayout.LayoutParams(0, dp(40), 1f))
         pop = banner("#B3261E", Color.WHITE); warn = banner("#F5A623", Color.parseColor("#1D1B16"))
         keys = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(3), dp(4), dp(3), dp(4)) }
-        sugg = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; visibility = View.GONE }
-        repeat(3) {
-            sugg.addView(TextView(this).apply {
-                textSize = 17f; gravity = Gravity.CENTER; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
-                setPadding(dp(6), 0, dp(6), 0); typeface = brahmiFont
-                setOnClickListener { (tag as? String)?.let { w -> engine.setWord(w); commit(" ") } }
-            }, LinearLayout.LayoutParams(0, dp(38), 1f))
+        suggRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        sugg = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false; visibility = View.GONE; addView(suggRow)
         }
         root.addView(strip); root.addView(sugg); root.addView(pop); root.addView(warn); root.addView(keys)
         rebuild()
@@ -102,12 +104,13 @@ class BrahmiIme : InputMethodService() {
         super.onStartInputView(info, restarting)
         val cls = info.inputType and InputType.TYPE_MASK_CLASS
         val v = info.inputType and InputType.TYPE_MASK_VARIATION
+        numeric = cls == InputType.TYPE_CLASS_NUMBER || cls == InputType.TYPE_CLASS_PHONE || cls == InputType.TYPE_CLASS_DATETIME
         password = (cls == InputType.TYPE_CLASS_TEXT && (v == InputType.TYPE_TEXT_VARIATION_PASSWORD ||
                 v == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD || v == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD)) ||
                 (cls == InputType.TYPE_CLASS_NUMBER && v == InputType.TYPE_NUMBER_VARIATION_PASSWORD)
         syncFromPrefs()   // after the password check: password fields always get plain English
         if (prefs.clearStamp != seenClear) { seenClear = prefs.clearStamp; book.clear(); saveBook() }
-        composing = false; engine.clear(); layer = "abc"; shift = 0
+        composing = false; engine.clear(); layer = if (numeric) "pad" else "abc"; shift = 0
         if (::root.isInitialized) { rebuild() }
         if (::outer.isInitialized) outer.requestApplyInsets()
     }
@@ -121,7 +124,7 @@ class BrahmiIme : InputMethodService() {
         engine.lcIn = prefs.lcIn; engine.lcOut = prefs.lcOut
         if (engine.lcIn != "English" && engine.lcIn !in engine.nativeLanguages()) engine.lcIn = "English"
         if (!Data.tables(this).scripts.containsKey(engine.lang)) engine.lang = "Hindi"
-        if (plain || password) { engine.mode = "lc"; engine.lcIn = "English"; engine.lcOut = "English" }
+        if (plain || password || numeric) { engine.mode = "lc"; engine.lcIn = "English"; engine.lcOut = "English" }
     }
 
     private fun togglePlain() {
@@ -142,25 +145,47 @@ class BrahmiIme : InputMethodService() {
     }
 
     /** Which list of remembered words applies: what is typed (English letters, a language's letters, Brahmi). */
-    private fun ctxKey() = if (engine.mode == "lc") "lc:" + engine.lcIn else engine.mode
+    private fun ctxKey() = when (engine.mode) { "lc" -> "lc:" + engine.lcIn; "br" -> "br:" + engine.lang; else -> engine.mode }
 
     private fun saveBook() {
         try { java.io.File(filesDir, "learned.tsv").writeText(book.serialize()) } catch (e: Exception) { }
     }
 
-    /** Fill the suggestion row with remembered words that start with the waiting word. */
+    // Built-in word lists (assets/dict), most common first, kept in the form the keys type.
+    private val lex = HashMap<String, List<String>>()
+    private val dictCode = mapOf("Hindi" to "hi", "Bengali" to "bn", "Tamil" to "ta", "Telugu" to "te", "Malayalam" to "ml")
+    private fun readList(name: String): List<String> = try {
+        assets.open("dict/$name.txt").bufferedReader().useLines { ls -> ls.filter { it.isNotEmpty() }.toList() }
+    } catch (e: Exception) { emptyList() }
+    private fun nativeWords(lang: String): List<String> =
+        dictCode[lang]?.let { code -> readList(code).mapNotNull { engine.nativeToDev(it, lang) } } ?: emptyList()
+    private fun bundled(): List<String> = lex.getOrPut(ctxKey()) {
+        when {
+            engine.mode == "pb" -> readList("ashokan").map { engine.toBr(it) }
+            engine.mode == "br" -> nativeWords(engine.lang) + readList("ashokan")
+            engine.lcIn == "English" -> readList("en")
+            else -> nativeWords(engine.lcIn)
+        }
+    }
+
+    /** Fill the scrolling suggestion row with words that start with the waiting word. */
     private fun updateSuggestions() {
         if (!::sugg.isInitialized) return
-        val on = prefs.suggest && !password
+        val on = prefs.suggest && !locked()
         sugg.visibility = if (on) View.VISIBLE else View.GONE
         if (!on) return
-        val list = if (engine.buf.isEmpty()) emptyList() else book.suggest(ctxKey(), engine.buf, 3)
-        for (i in 0 until sugg.childCount) {
-            val v = sugg.getChildAt(i) as TextView
-            val w = list.getOrNull(i)
-            v.tag = w; v.text = if (w == null) "" else engine.conv(w)   // show what will be typed
-            v.isClickable = w != null
+        val list = if (engine.buf.isEmpty()) emptyList() else book.suggest(ctxKey(), engine.buf, 12, bundled())
+        suggRow.removeAllViews()
+        for (w in list) {
+            suggRow.addView(TextView(this).apply {
+                text = engine.conv(w)                                   // shows what will be typed
+                textSize = 17f; gravity = Gravity.CENTER_VERTICAL; maxLines = 1
+                setPadding(dp(14), 0, dp(14), 0); typeface = brahmiFont; setTextColor(suggTextColor)
+                setOnClickListener { engine.setWord(w); drawPreview() }   // the word goes into the preview, then Space, Enter or Go as usual
+            }, LinearLayout.LayoutParams(-2, dp(38)))
         }
+        if (list.isEmpty()) suggRow.addView(View(this), LinearLayout.LayoutParams(dp(1), dp(38)))   // keep the row's height
+        sugg.scrollTo(0, 0)
     }
 
     /** If the app has text selected, delete it and return true. */
@@ -196,7 +221,7 @@ class BrahmiIme : InputMethodService() {
         if (engine.buf.isNotEmpty()) { commit(null); return }
         val ic = currentInputConnection ?: return
         val a = (currentInputEditorInfo?.imeOptions ?: 0) and EditorInfo.IME_MASK_ACTION
-        val act = when (a) { EditorInfo.IME_ACTION_GO, EditorInfo.IME_ACTION_SEARCH, EditorInfo.IME_ACTION_SEND -> a; else -> EditorInfo.IME_ACTION_SEND }
+        val act = when (a) { EditorInfo.IME_ACTION_GO, EditorInfo.IME_ACTION_SEARCH, EditorInfo.IME_ACTION_SEND, EditorInfo.IME_ACTION_DONE, EditorInfo.IME_ACTION_NEXT -> a; else -> EditorInfo.IME_ACTION_SEND }
         ic.performEditorAction(act)
     }
 
@@ -205,6 +230,7 @@ class BrahmiIme : InputMethodService() {
     private fun gridMode() = engine.mode == "pb" || engine.mode == "br" || nativeIn()
 
     private fun typeKey(raw: String) {
+        if (numeric) { currentInputConnection?.commitText(raw, 1); return }   // number fields: digits go straight in
         var ch = raw
         if (gridMode()) { /* no shift in this layout */ }
         else if (shift != 0) { ch = ch.uppercase(); if (shift == 1) { shift = 0; rebuild() } }
@@ -236,7 +262,7 @@ class BrahmiIme : InputMethodService() {
                 "emoji" -> { layer = "emoji"; rebuild() }
                 "lang" -> { layer = "lang"; rebuild() }
                 "lang2" -> { layer = "lang2"; rebuild() }
-                "mode" -> if (password) { /* password fields stay plain English */ } else if (plain) togglePlain() else {
+                "mode" -> if (locked()) { /* password and number fields stay plain */ } else if (plain) togglePlain() else {
                     commit(null)
                     engine.mode = when (engine.mode) { "lc" -> "br"; "br" -> "pb"; else -> "lc" }
                     prefs.mode = engine.mode; layer = "abc"; shift = 0; rebuild()
@@ -386,6 +412,16 @@ class BrahmiIme : InputMethodService() {
             return names.chunked(4).map { r -> r.map { K("I:$it", it, if (it == engine.lcIn) "fnon" else "fn") } } + listOf(listOf(K("abc", "← back", "fn")))
         }
         if (layer == "emoji") return listOf(listOf(K("abc", "ABC", "fn"), sp, K("bk", "⌫", "fn")))
+        if (layer == "pad") {
+            // Number pad: the digits come first and are big, the other symbols sit around them (OTP codes, phone numbers).
+            fun d(c: Char) = K("c:$c", c.toString(), "big")
+            fun o(c: Char) = K("c:$c", c.toString())
+            return listOf("+-*/#@%=()".map { o(it) },
+                listOf(d('1'), d('2'), d('3'), K("bk", "⌫", "fn")),
+                listOf(d('4'), d('5'), d('6'), K("en", "↵", "fn")),
+                listOf(d('7'), d('8'), d('9'), goK),
+                listOf(o(','), d('0'), o('.'), K("abc", "ABC", "fn")))
+        }
         if (layer == "num") {
             fun r(s: String) = s.map { K("c:$it", it.toString()) }
             return listOf(r("1234567890"), r("@#₹%&*-+()"), r("!\"':;/?_=~"),
@@ -454,13 +490,14 @@ class BrahmiIme : InputMethodService() {
         applyFrame()
         (tag.parent as View).setBackgroundColor(p.strip)
         sugg.setBackgroundColor(p.strip)
-        for (i in 0 until sugg.childCount) (sugg.getChildAt(i) as TextView).setTextColor(p.stripTx)
+        suggTextColor = p.stripTx
         tag.background = rounded(p.ac, 4); tag.setTextColor(p.acTx); prev.setTextColor(p.stripTx)
         keys.removeAllViews()
         val pb = gridMode() && layer == "abc"
         val h = prefs.keyH.coerceIn(34, 72)
         if (layer == "emoji") { buildEmoji(p, h); drawPreview(); return }
-        for (row in layout()) keys.addView(keyRow(row, p, h, pb), LinearLayout.LayoutParams(-1, -2))
+        val rowH = if (layer == "pad") h * 13 / 10 else h
+        for (row in layout()) keys.addView(keyRow(row, p, rowH, pb), LinearLayout.LayoutParams(-1, -2))
         drawPreview()
     }
 
@@ -470,7 +507,7 @@ class BrahmiIme : InputMethodService() {
             val fn = k.kind == "fn" || k.kind == "fnon"
             val v = TextView(this).apply {
                 text = k.label; gravity = Gravity.CENTER; includeFontPadding = false; maxLines = 2
-                textSize = if (fn) 12f else if (k.kind == "br") (if (pb) 17f else 20f) else 16f
+                textSize = if (fn) 12f else if (k.kind == "big") 24f else if (k.kind == "br") (if (pb) 17f else 20f) else 16f
                 if (k.kind == "br" || (pb && !fn)) typeface = brahmiFont
                 setTextColor(if (k.kind == "fnon") p.acTx else p.tx)
                 background = rounded(if (k.kind == "fnon") p.ac else if (fn) p.fn else p.key).also {
@@ -531,7 +568,7 @@ class BrahmiIme : InputMethodService() {
 
     private fun touch(v: View, e: MotionEvent, id: String) {
         if (id == "mode") {
-            if (password) return
+            if (locked()) return
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> { v.alpha = 0.7f; longFired = false; ui.postDelayed(modeLong, 500) }
                 MotionEvent.ACTION_UP -> { v.alpha = 1f; ui.removeCallbacks(modeLong); if (!longFired) handle("mode") }

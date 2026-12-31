@@ -36,4 +36,14 @@ class WordBookTest {
         for (i in 0 until 40) b.learn("c", "word$i")
         assertEquals(true, b.size() <= 20); assertEquals(listOf("keeper"), b.suggest("c", "keep"))
     }
+    @Test fun builtInWordsFillTheRowAfterLearnedOnes() {
+        val b = WordBook(); repeat(2) { b.learn("lc:English", "hellfire") }
+        val dict = listOf("hello", "help", "held", "hell", "world")
+        assertEquals(listOf("hellfire", "hello", "help", "held"), b.suggest("lc:English", "hel", 4, dict))
+        assertEquals(listOf("Hello", "Help"), b.suggest("lc:Hindi", "He", 2, dict))
+    }
+    @Test fun builtInWordsNeverRepeatOrEchoTheTypedWord() {
+        val b = WordBook(); b.learn("c", "hello")
+        assertEquals(listOf("hello", "help"), b.suggest("c", "hel", 5, listOf("hello", "help", "hel")))
+    }
 }

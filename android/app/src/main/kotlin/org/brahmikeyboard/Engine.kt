@@ -140,6 +140,16 @@ class BrahmiEngine(private val t: Tables) {
     }
     fun commitText(): String = conv(buf)
 
+    /** A word written in [lang]'s own script, as the Devanagari letters the keys send (null if that script can't be shifted). */
+    fun nativeToDev(w: String, lang: String): String? {
+        val sc = t.scripts[lang] ?: return null
+        val b = t.langOffset[sc] ?: return null
+        if (b !in 1..0xFFFF) return null
+        val o = StringBuilder()
+        for (c in cps(w)) { if (c in b..(b + 0x7F)) o.append(str(c - b + 0x900)) else return null }
+        return o.toString()
+    }
+
     fun preview(): String = when (mode) {
         "br" -> if (buf.isEmpty()) "" else { val d = toDev(buf); toScript(d, lang) + " → " + toBr(num2br(fold(d))) }
         "pb" -> if (buf.isEmpty()) "" else num2br(buf) + " → " + toScript(fromBr(buf), lang)

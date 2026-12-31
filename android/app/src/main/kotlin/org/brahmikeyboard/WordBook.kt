@@ -28,15 +28,33 @@ class WordBook(private val maxPerContext: Int = 3000) {
         m.clear(); m.putAll(k)
     }
 
-    /** Up to [n] remembered words that start with [prefix] (not the prefix itself), most used first. */
-    fun suggest(ctx: String, prefix: String, n: Int = 3): List<String> {
+    /**
+     * Up to [n] words that start with [prefix] (never the prefix itself): the words you typed before come first,
+     * most used first (at most a third of the list), then the built-in [bundled] words in the order given (most common first).
+     */
+    fun suggest(ctx: String, prefix: String, n: Int = 3, bundled: List<String> = emptyList()): List<String> {
         if (prefix.isEmpty()) return emptyList()
-        val m = words[ctx] ?: return emptyList()
         val p = prefix.lowercase()
         val capital = prefix[0].isUpperCase()
-        return m.entries.asSequence().filter { it.key.startsWith(p) && it.key != p }
-            .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key.length }.thenBy { it.key })
-            .take(n).map { if (capital) it.key.replaceFirstChar { c -> c.uppercase() } else it.key }.toList()
+        fun show(w: String) = if (capital) w.replaceFirstChar { it.uppercase() } else w
+        val out = ArrayList<String>(); val seen = HashSet<String>()
+        words[ctx]?.let { m ->
+            m.entries.asSequence().filter { it.key.startsWith(p) && it.key != p }
+                .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key.length }.thenBy { it.key })
+                .take(maxOf(1, n / 3)).forEach { if (seen.add(it.key)) out.add(show(it.key)) }
+        }
+        for (w in bundled) {
+            if (out.size >= n) break
+            val k = w.lowercase()
+            if (k.startsWith(p) && k != p && seen.add(k)) out.add(show(w))
+        }
+        // Not enough built-in words: top up with more of the learned ones.
+        if (out.size < n) words[ctx]?.let { m ->
+            m.entries.asSequence().filter { it.key.startsWith(p) && it.key != p }
+                .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
+                .forEach { if (out.size < n && seen.add(it.key)) out.add(show(it.key)) }
+        }
+        return out
     }
 
     fun clear() = words.clear()
