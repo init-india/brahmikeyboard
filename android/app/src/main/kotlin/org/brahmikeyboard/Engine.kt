@@ -164,11 +164,17 @@ class BrahmiEngine(private val t: Tables) {
         0x1100B to 0x1103E, 0x1100C to 0x1103F, 0x1100D to 0x11040, 0x1100E to 0x11041, 0x1100F to 0x11042,
         0x11010 to 0x11043, 0x11011 to 0x11044, 0x11012 to 0x11045,
     )
+    private fun isVowelSign(c: Int) = c in 0x11038..0x11045 || c in 0x093E..0x094C || c == 0x0962 || c == 0x0963
     private fun isCons(c: Int) = c in 0x11013..0x11034
 
     /** Type one key (already upper-cased by the UI when Shift is on). Returns a pop-up or warning to show. */
     fun add(ch: String): AddResult {
         if (mode == "lc") { buf += ch; return AddResult() }
+        // A letter takes only one vowel sign: refuse a second sign straight after one (Brahmi or Devanagari form).
+        if ((mode == "br" || mode == "pb") && ch.isNotEmpty()) {
+            val l = lastCp(buf)
+            if (l != null && isVowelSign(ch.codePointAt(0)) && isVowelSign(l)) return AddResult(pop = "A letter takes only one vowel sign.")
+        }
         if (mode == "pb" && smart) {
             val cp = ch.codePointAt(0); val l = lastCp(buf)
             if ((mt[cp] != null || cp == 0x11005) && l != null && isCons(l)) {

@@ -117,6 +117,27 @@ class NumberLimitTest {
         val e = engine("pb"); val r = type(e, List(10) { thousand })
         assertEquals(null, r[8]); assertEquals("Ashokan numerals here go up to 9999.", r[9]); assertEquals(9, e.buf.codePointCount(0, e.buf.length))
     }
+    private fun cp(vararg c: Int) = c.joinToString("") { String(Character.toChars(it)) }
+    @Test fun pureBrahmiTakesOnlyOneVowelSign() {
+        val e = engine("pb"); e.clear()
+        assertEquals(null, e.add(cp(0x11032)).pop)                       // sa
+        assertEquals(null, e.add(cp(0x1103B)).pop)                       // sign ii
+        for (sign in 0x11038..0x11045) assertEquals("A letter takes only one vowel sign.", e.add(cp(sign)).pop)
+        assertEquals(cp(0x11032, 0x1103B), e.buf)                        // nothing was added
+        assertEquals(null, e.add(cp(0x11001)).pop)                       // anusvara is still allowed
+        assertEquals(null, e.add(cp(0x11013)).pop)                       // and the next letter can start
+        assertEquals(null, e.add(cp(0x1103C)).pop)                       // with its own vowel sign
+    }
+    @Test fun brahmiModeTakesOnlyOneVowelSign() {
+        val e = engine("br"); e.clear()
+        assertEquals(null, e.add("स").pop); assertEquals(null, e.add("ी").pop)
+        for (sign in listOf("ि", "ु", "ू", "े", "ै", "ो", "ौ")) assertEquals("A letter takes only one vowel sign.", e.add(sign).pop)
+        assertEquals("सी", e.buf)
+    }
+    @Test fun customModeStillAllowsAnything() {
+        val e = engine("lc"); e.lcIn = "Hindi"; e.lcOut = "Tamil"; e.clear()
+        assertEquals(null, e.add("स").pop); assertEquals(null, e.add("ी").pop); assertEquals(null, e.add("ि").pop)
+    }
     @Test fun brahmiModeStillRefusesOver9999() {
         val e = engine("br"); assertEquals("Ashokan numerals here go up to 9999.", type(e, "10000".map { it.toString() }).last())
     }
