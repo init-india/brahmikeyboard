@@ -134,9 +134,13 @@ class NumberLimitTest {
         for (sign in listOf("ि", "ु", "ू", "े", "ै", "ो", "ौ")) assertEquals("A letter takes only one vowel sign.", e.add(sign).pop)
         assertEquals("सी", e.buf)
     }
-    @Test fun customModeStillAllowsAnything() {
+    @Test fun customModeTakesOnlyOneVowelSignToo() {
+        // दािीुूेै: no Indic script allows this, so Custom mode refuses it as well
         val e = engine("lc"); e.lcIn = "Hindi"; e.lcOut = "Tamil"; e.clear()
-        assertEquals(null, e.add("स").pop); assertEquals(null, e.add("ी").pop); assertEquals(null, e.add("ि").pop)
+        assertEquals(null, e.add("द").pop); assertEquals(null, e.add("ा").pop)
+        for (sign in listOf("ि", "ी", "ु", "ू", "े", "ै")) assertEquals("A letter takes only one vowel sign.", e.add(sign).pop)
+        assertEquals("दा", e.buf)
+        assertEquals(null, e.add("ं").pop)
     }
     @Test fun brahmiModeStillRefusesOver9999() {
         val e = engine("br"); assertEquals("Ashokan numerals here go up to 9999.", type(e, "10000".map { it.toString() }).last())

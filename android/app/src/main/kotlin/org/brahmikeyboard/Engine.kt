@@ -169,12 +169,12 @@ class BrahmiEngine(private val t: Tables) {
 
     /** Type one key (already upper-cased by the UI when Shift is on). Returns a pop-up or warning to show. */
     fun add(ch: String): AddResult {
-        if (mode == "lc") { buf += ch; return AddResult() }
-        // A letter takes only one vowel sign: refuse a second sign straight after one (Brahmi or Devanagari form).
-        if ((mode == "br" || mode == "pb") && ch.isNotEmpty()) {
+        // A letter takes only one vowel sign: refuse a second sign straight after one (Brahmi or Devanagari form), in every mode: no Indic script allows it.
+        if (ch.isNotEmpty()) {
             val l = lastCp(buf)
             if (l != null && isVowelSign(ch.codePointAt(0)) && isVowelSign(l)) return AddResult(pop = "A letter takes only one vowel sign.")
         }
+        if (mode == "lc") { buf += ch; return AddResult() }
         if (mode == "pb" && smart) {
             val cp = ch.codePointAt(0); val l = lastCp(buf)
             if ((mt[cp] != null || cp == 0x11005) && l != null && isCons(l)) {
