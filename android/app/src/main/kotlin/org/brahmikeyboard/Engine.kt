@@ -167,17 +167,28 @@ class BrahmiEngine(private val t: Tables) {
     /** What a vowel sign may stand on: a consonant (Brahmi or Devanagari), a nukta, or a roman letter (English keys with the sign row). */
     private fun carriesSign(c: Int) = c in 0x11013..0x11034 || c in 0x0915..0x0939 || c in 0x0958..0x095F || c in 0x0978..0x097F ||
         c == 0x093C || c in 'a'.code..'z'.code || c in 'A'.code..'Z'.code
+    private fun isVirama(c: Int) = c == 0x094D || c == 0x11046
+    private fun isNasalMark(c: Int) = c in 0x0901..0x0903 || c in 0x11000..0x11002
+    private fun isVowelLetter(c: Int) = c in 0x11005..0x11012 || c in 0x0904..0x0914 || c == 0x0960 || c == 0x0961
     private fun isVowelSign(c: Int) = c in 0x11038..0x11045 || c in 0x093E..0x094C || c == 0x0962 || c == 0x0963
     private fun isCons(c: Int) = c in 0x11013..0x11034
 
     /** Type one key (already upper-cased by the UI when Shift is on). Returns a pop-up or warning to show. */
     fun add(ch: String): AddResult {
-        // A vowel sign needs a letter in front of it, and a letter takes only one. This holds in every mode:
-        // no Indic script writes a sign on its own, after a joiner, after a vowel letter or after another sign.
-        if (ch.isNotEmpty() && isVowelSign(ch.codePointAt(0))) {
-            val l = lastCp(buf)
-            if (l != null && isVowelSign(l)) return AddResult(pop = "A letter takes only one vowel sign.")
-            if (l == null || !carriesSign(l)) return AddResult(pop = "A vowel sign must follow a consonant.")
+        // Signs need a letter in front of them, in every mode: no Indic script writes them on their own.
+        //  - a vowel sign: only on a consonant, and only one per letter
+        //  - the joiner (virama): only on a consonant
+        //  - anusvara, candrabindu, visarga: on a consonant, a vowel sign or a vowel letter
+        if (ch.isNotEmpty()) {
+            val c = ch.codePointAt(0); val l = lastCp(buf)
+            if (isVowelSign(c)) {
+                if (l != null && isVowelSign(l)) return AddResult(pop = "A letter takes only one vowel sign.")
+                if (l == null || !carriesSign(l)) return AddResult(pop = "A vowel sign must follow a consonant.")
+            } else if (isVirama(c)) {
+                if (l == null || !carriesSign(l)) return AddResult(pop = "The joiner must follow a consonant.")
+            } else if (isNasalMark(c)) {
+                if (l == null || !(carriesSign(l) || isVowelSign(l) || isVowelLetter(l))) return AddResult(pop = "This mark must follow a letter.")
+            }
         }
         if (mode == "lc") { buf += ch; return AddResult() }
         if (mode == "pb" && smart) {

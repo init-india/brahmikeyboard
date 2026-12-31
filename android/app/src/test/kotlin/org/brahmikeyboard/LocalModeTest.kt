@@ -148,6 +148,23 @@ class NumberLimitTest {
         val lc = engine("lc"); lc.lcOut = "Hindi"; lc.clear()
         assertEquals(msg, lc.add("ा").pop); assertEquals(null, lc.add("d").pop); assertEquals(null, lc.add("ा").pop)  // roman letter + sign row
     }
+    @Test fun signsNeedALetterBeforeThem() {
+        // ा ि ी ु ू ् े ै ो ौ ं typed with nothing before them mean nothing, in every mode
+        val keys = listOf("ा", "ि", "ी", "ु", "ू", "्", "े", "ै", "ो", "ौ", "ं")
+        for (mode in listOf("lc", "br")) for (k in keys) {
+            val e = engine(mode); e.lcOut = "Hindi"; e.clear()
+            assertEquals("$mode $k", true, e.add(k).pop != null); assertEquals("", e.buf)
+        }
+        val pb = engine("pb"); pb.clear()
+        for (c in listOf(0x1103B, 0x11046, 0x11001)) { assertEquals(true, pb.add(cp(c)).pop != null); assertEquals("", pb.buf) }
+        // after a letter they are fine: consonant + joiner, consonant + sign + anusvara, vowel letter + anusvara
+        val ok = engine("br"); ok.clear()
+        for (k in listOf("क", "्", "त", "ा", "ं", "अ", "ं")) assertEquals(k, null, ok.add(k).pop)
+        // but not a joiner after a sign or a vowel letter, and not an anusvara after a joiner
+        assertEquals(true, ok.add("्").pop != null)
+        val j = engine("br"); j.clear(); j.add("क"); j.add("्"); assertEquals(true, j.add("ं").pop != null)
+        val v = engine("br"); v.clear(); v.add("क"); v.add("ा"); assertEquals(true, v.add("्").pop != null)
+    }
     @Test fun customModeTakesOnlyOneVowelSignToo() {
         // दािीुूेै: no Indic script allows this, so Custom mode refuses it as well
         val e = engine("lc"); e.lcIn = "Hindi"; e.lcOut = "Tamil"; e.clear()
