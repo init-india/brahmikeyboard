@@ -43,6 +43,8 @@ class BrahmiIme : InputMethodService() {
     private var shift = 0                // 0 off, 1 once, 2 caps lock
     private var lastShift = 0L
     private var password = false
+    /** True while the waiting word is also shown in the app as composing text (so Send never loses it). */
+    private var composing = false
     /** Quick English: held Mode key switches to English in, English out, and back again. */
     private var plain = false
 
@@ -84,17 +86,19 @@ class BrahmiIme : InputMethodService() {
 
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
         super.onStartInputView(info, restarting)
-        syncFromPrefs()
         val cls = info.inputType and InputType.TYPE_MASK_CLASS
         val v = info.inputType and InputType.TYPE_MASK_VARIATION
         password = (cls == InputType.TYPE_CLASS_TEXT && (v == InputType.TYPE_TEXT_VARIATION_PASSWORD ||
                 v == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD || v == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD)) ||
                 (cls == InputType.TYPE_CLASS_NUMBER && v == InputType.TYPE_NUMBER_VARIATION_PASSWORD)
-        engine.clear(); layer = "abc"; shift = 0
+        syncFromPrefs()   // after the password check: password fields always get plain English
+        composing = false; engine.clear(); layer = "abc"; shift = 0
         if (::root.isInitialized) { rebuild() }
         if (::outer.isInitialized) outer.requestApplyInsets()
     }
 
+    // A word still waiting in the preview must reach the app when the keyboard closes (Back, switching fields).
+    override fun onFinishInputView(finishingInput: Boolean) { commit(null); super.onFinishInputView(finishingInput) }
     override fun onFinishInput() { commit(null); super.onFinishInput() }
 
     private fun syncFromPrefs() {
@@ -102,7 +106,7 @@ class BrahmiIme : InputMethodService() {
         engine.lcIn = prefs.lcIn; engine.lcOut = prefs.lcOut
         if (engine.lcIn != "English" && engine.lcIn !in engine.nativeLanguages()) engine.lcIn = "English"
         if (!Data.tables(this).scripts.containsKey(engine.lang)) engine.lang = "Hindi"
-        if (plain) { engine.mode = "lc"; engine.lcIn = "English"; engine.lcOut = "English" }
+        if (plain || password) { engine.mode = "lc"; engine.lcIn = "English"; engine.lcOut = "English" }
     }
 
     private fun togglePlain() {
@@ -114,18 +118,29 @@ class BrahmiIme : InputMethodService() {
     // ---------- text output ----------
     private fun commit(extra: String?) {
         val ic = currentInputConnection
-        if (engine.buf.isNotEmpty()) { ic?.commitText(engine.commitText(), 1); engine.clear() }
+        if (engine.buf.isNotEmpty()) { ic?.commitText(engine.commitText(), 1); engine.clear(); composing = false }
         if (extra != null) ic?.commitText(extra, 1)
         drawPreview()
     }
 
+    /** If the app has text selected, delete it and return true. */
+    private fun deleteSelection(): Boolean {
+        val ic = currentInputConnection ?: return false
+        val sel = ic.getSelectedText(0)
+        if (sel.isNullOrEmpty()) return false
+        ic.commitText("", 1)
+        return true
+    }
+
     private fun backspace() {
-        if (engine.buf.isNotEmpty()) engine.backspace() else currentInputConnection?.deleteSurroundingTextInCodePoints(1, 0)
+        if (engine.buf.isNotEmpty()) engine.backspace()
+        else if (deleteSelection()) { /* the selected text is gone */ }
+        else currentInputConnection?.deleteSurroundingTextInCodePoints(1, 0)
         drawPreview()
     }
 
     private fun deleteWord() {
-        if (engine.buf.isNotEmpty()) engine.clear() else {
+        if (engine.buf.isNotEmpty()) engine.clear() else if (!deleteSelection()) {
             val before = currentInputConnection?.getTextBeforeCursor(200, 0)?.toString() ?: ""
             val m = Regex("\\S+\\s*$").find(before)
             if (m != null) currentInputConnection?.deleteSurroundingTextInCodePoints(m.value.codePointCount(0, m.value.length), 0)
@@ -181,7 +196,7 @@ class BrahmiIme : InputMethodService() {
                 "emoji" -> { layer = "emoji"; rebuild() }
                 "lang" -> { layer = "lang"; rebuild() }
                 "lang2" -> { layer = "lang2"; rebuild() }
-                "mode" -> if (plain) togglePlain() else {
+                "mode" -> if (password) { /* password fields stay plain English */ } else if (plain) togglePlain() else {
                     commit(null)
                     engine.mode = when (engine.mode) { "lc" -> "br"; "br" -> "pb"; else -> "lc" }
                     prefs.mode = engine.mode; layer = "abc"; shift = 0; rebuild()
@@ -202,7 +217,18 @@ class BrahmiIme : InputMethodService() {
         if (!::tag.isInitialized) return
         tag.text = modeName()
         prev.text = if (password) "*".repeat(engine.buf.codePointCount(0, engine.buf.length)) else engine.preview()
+        syncComposing()
         prev.requestLayout(); prev.invalidate()
+    }
+
+    /** Mirror the waiting word into the app as composing text, so tapping the app's own Send button still sends it. */
+    private fun syncComposing() {
+        val ic = currentInputConnection ?: return
+        if (engine.buf.isNotEmpty() && !password && prefs.liveWord) {
+            ic.setComposingText(engine.commitText(), 1); composing = true
+        } else if (composing) {
+            ic.setComposingText("", 1); ic.finishComposingText(); composing = false
+        }
     }
 
     private fun modeName() = if (plain) "ENG" else when (engine.mode) { "lc" -> "CUS"; else -> engine.mode.uppercase() }
@@ -396,7 +422,7 @@ class BrahmiIme : InputMethodService() {
     }
 
     private fun keyRow(row: List<K>, p: Pal, h: Int, pb: Boolean): LinearLayout {
-        val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false }
         for (k in row) {
             val fn = k.kind == "fn" || k.kind == "fnon"
             val v = TextView(this).apply {
@@ -462,6 +488,7 @@ class BrahmiIme : InputMethodService() {
 
     private fun touch(v: View, e: MotionEvent, id: String) {
         if (id == "mode") {
+            if (password) return
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> { v.alpha = 0.7f; longFired = false; ui.postDelayed(modeLong, 500) }
                 MotionEvent.ACTION_UP -> { v.alpha = 1f; ui.removeCallbacks(modeLong); if (!longFired) handle("mode") }

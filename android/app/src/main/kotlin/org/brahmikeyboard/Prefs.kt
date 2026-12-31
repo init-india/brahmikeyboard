@@ -27,6 +27,8 @@ class Prefs(ctx: Context) {
     var lang: String get() = p.getString("lang", "Hindi")!!; set(v) = p.edit().putString("lang", v).apply()
     var script: String get() = p.getString("script", "")!!; set(v) = p.edit().putString("script", v).apply()
     var theme: String get() = p.getString("theme", "system")!!; set(v) = p.edit().putString("theme", v).apply()
+    /** Show the waiting word in the app as composing text, so the app's own Send button never loses it. */
+    var liveWord: Boolean get() = p.getBoolean("liveWord", true); set(v) = p.edit().putBoolean("liveWord", v).apply()
     var smart: Boolean get() = p.getBoolean("smart", false); set(v) = p.edit().putBoolean("smart", v).apply()
 }
 

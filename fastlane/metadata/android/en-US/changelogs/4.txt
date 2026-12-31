@@ -1,0 +1,1 @@
+Fixed: numbers from 200 up now use the Unicode order (sign, joiner, digit). The last word is no longer lost when you tap Send or press Back. Backspace deletes selected text. Password fields always use plain English. Two-line keys sit properly. The settings screen is no longer hidden under the title bar.

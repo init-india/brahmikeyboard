@@ -81,7 +81,15 @@ class LanguageKeysTest {
         assertEquals(true, r2.pop != null)
     }
     @Test fun digitsMakeAshokanNumerals() {
-        val e = engine(); type(e, "256"); assertEquals("𑁓𑁿𑁤𑁟𑁗", e.commitText())
+        val e = engine(); type(e, "256"); assertEquals("𑁤𑁿𑁓𑁟𑁗", e.commitText())
+    }
+    private fun u(vararg cps: Int) = cps.joinToString("") { String(Character.toChars(it)) }
+    @Test fun hundredsAndThousandsUseUnicodeOrder() {
+        // 100/1000 sign, then the number joiner, then the multiplier digit (Unicode chapter 14.1.1)
+        val e = engine()
+        type(e, "200"); assertEquals(u(0x11064, 0x1107F, 0x11053), e.commitText())
+        type(e, "1000"); assertEquals(u(0x11065), e.commitText())
+        type(e, "9999"); assertEquals(u(0x11065, 0x1107F, 0x1105A, 0x11064, 0x1107F, 0x1105A, 0x11063, 0x1105A), e.commitText())
     }
     @Test fun aiAuWarnsButKeepsLetters() {
         val e = engine(); val r = type(e, "ऐ"); assertEquals("𑀐", e.commitText()); assertEquals(true, r!!.warn != null)
@@ -96,7 +104,7 @@ class NumberLimitTest {
 
     @Test fun pureBrahmiDigitsBecomeAshokanNumerals() {
         val e = engine("pb"); type(e, "256".map { it.toString() })
-        assertEquals("𑁓𑁿𑁤𑁟𑁗", e.commitText())
+        assertEquals("𑁤𑁿𑁓𑁟𑁗", e.commitText())
     }
     @Test fun pureBrahmiRefusesOver9999() {
         val e = engine("pb"); val r = type(e, "10000".map { it.toString() })

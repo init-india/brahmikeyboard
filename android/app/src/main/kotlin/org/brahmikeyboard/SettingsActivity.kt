@@ -107,12 +107,24 @@ class SettingsActivity : Activity() {
         col.addView(label("Theme"))
         col.addView(spinner(listOf("system", "light", "dark"), prefs.theme) { prefs.theme = it })
         col.addView(CheckBox(this).apply {
+            text = "Show the waiting word in the app while typing (so the app's Send button never loses it)"
+            isChecked = prefs.liveWord; setOnCheckedChangeListener { _, c -> prefs.liveWord = c }
+        })
+        col.addView(CheckBox(this).apply {
             text = "Smart vowels: consonant + vowel joins into one syllable (Pure Brahmi)"
             isChecked = prefs.smart; setOnCheckedChangeListener { _, c -> prefs.smart = c }
         })
         col.addView(TextView(this).apply { text = "User guide and Ashokan notes"; textSize = 18f; setPadding(0, pad, 0, pad / 2) })
         val guide = assets.open("guide.html").bufferedReader().use { it.readText() }
         col.addView(TextView(this).apply { text = Html.fromHtml(guide, Html.FROM_HTML_MODE_COMPACT); textSize = 14f })
-        setContentView(ScrollView(this).apply { addView(col) })
+        // Edge-to-edge (Android 15 and later): keep the first lines out from under the title and status bar.
+        setContentView(ScrollView(this).apply {
+            addView(col)
+            clipToPadding = false
+            if (android.os.Build.VERSION.SDK_INT >= 30) setOnApplyWindowInsetsListener { v, ins ->
+                val i = ins.getInsets(android.view.WindowInsets.Type.systemBars() or android.view.WindowInsets.Type.displayCutout())
+                v.setPadding(i.left, i.top, i.right, i.bottom); ins
+            }
+        })
     }
 }

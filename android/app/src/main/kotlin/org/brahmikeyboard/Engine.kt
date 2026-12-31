@@ -106,8 +106,9 @@ class BrahmiEngine(private val t: Tables) {
         val j = str(0x1107F)
         val th = n / 1000; val h = n % 1000 / 100; val te = n % 100 / 10; val u = n % 10
         val o = StringBuilder()
-        if (th > 0) { if (th > 1) o.append(d(th)).append(j); o.append(str(0x11065)) }
-        if (h > 0) { if (h > 1) o.append(d(h)).append(j); o.append(str(0x11064)) }
+        // Unicode 14.1.1: the 100 or 1000 sign comes first, then the number joiner, then the multiplier digit.
+        if (th > 0) { o.append(str(0x11065)); if (th > 1) o.append(j).append(d(th)) }
+        if (h > 0) { o.append(str(0x11064)); if (h > 1) o.append(j).append(d(h)) }
         if (te > 0) o.append(str(if (te == 1) 0x1105B else 0x1105C + te - 2))
         if (u > 0) o.append(d(u))
         return o.toString()
@@ -228,7 +229,7 @@ class BrahmiEngine(private val t: Tables) {
         fun v(c: Int) = when (c) { in 0x11052..0x1105B -> c - 0x11052 + 1; in 0x1105C..0x11063 -> (c - 0x1105C + 2) * 10; 0x11064 -> 100; 0x11065 -> 1000; else -> 0 }
         var total = 0; var i = 0
         while (i < run.size) {
-            if (i + 2 < run.size && run[i + 1] == 0x1107F && (run[i + 2] == 0x11064 || run[i + 2] == 0x11065) && run[i] in 0x11052..0x1105A) {
+            if (i + 2 < run.size && (run[i] == 0x11064 || run[i] == 0x11065) && run[i + 1] == 0x1107F && run[i + 2] in 0x11052..0x1105A) {
                 total += v(run[i]) * v(run[i + 2]); i += 3
             } else { total += v(run[i]); i++ }
         }
